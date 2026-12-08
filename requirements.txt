@@ -1,0 +1,18 @@
+# QQ 开放平台接入（[qrcode] 提供终端二维码登录）
+qqbot-agent-sdk[qrcode]>=1.2.2
+
+# 环境变量
+python-dotenv>=1.2.4
+
+# HTTP 客户端
+httpx>=0.28.1
+
+# 结构化输出
+pydantic>=2.14.2
+
+# 向量存储
+lancedb>=0.41.0
+pyarrow>=26.0.1
+
+# sgllm >= 0.1.1
+# see my repo MyLLMTools (https://github.com/RdSatellite/MyLLMTools/tree/main)
