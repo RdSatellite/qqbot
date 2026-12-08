@@ -23,7 +23,6 @@ class RekoExtractEvent(Event):
     chat_scope: str
     chat_id: str
 
-    concepts: tuple[str, ...]
     memory: tuple[BaseMessage, ...]
 
     # --- Impl Event --- #
@@ -49,6 +48,8 @@ class RekoExtractEvent(Event):
         concepts = [f"user:{user_id}" for user_id in users]
         if self.chat_scope == "group":
             concepts.append(f"group:{self.chat_id}")
+
+        return tuple(concepts)
 
     @classmethod
     def event_type(cls) -> EventType:

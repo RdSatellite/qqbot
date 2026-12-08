@@ -67,7 +67,7 @@ def build_prompt(event: RekoExtractEvent) -> str:
 
     concepts = ", ".join(event.concepts)
     memory = "\n".join(
-        _format_message(message) for message in event.memory[MEMORY_LIMIT:]
+        _format_message(message) for message in event.memory[-MEMORY_LIMIT:]
     )
 
     return "\n".join([
