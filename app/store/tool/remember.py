@@ -167,8 +167,9 @@ def make_remember_tool(
     tool = RememberTool.from_callable(
         schema,
         tool_description=(
+            "尝试快速取回过去发生的事情（聊天记录）。"
             "从过去保存的历史消息中检索与 query 相关的内容，并作为结果返回。"
-            "需要快速回忆信息时，使用此工具。"
+            "想知道在会话中曾经发生过的事时，优先使用此工具。如果依然无法解决问题，就使用 ReCall。"
         ),
         param_descriptions={
             "query": "用于语义检索的查询文本"

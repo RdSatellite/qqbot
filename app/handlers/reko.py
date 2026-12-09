@@ -62,5 +62,3 @@ class RekoHandler(EventHandler[RekoExtractEvent]):
             event.chat_id,
             answer,
         )
-
-        # 副作用已由工具写入 reko_claims，无需额外处理

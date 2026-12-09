@@ -12,6 +12,7 @@ from sgllm.message import BaseMessage, ToolCallMessage
 from app.agent.manager import AgentManager
 from app.agent.reko import RekoExtractEvent
 from app.agent.system.agent import SystemAgent
+from app.agent.chatbot.agent import ChatAgent
 from app.event import Event, EventHandler, MessageEvent
 from app.handlers.wait import settle_and_emit
 from app.qq.send import SEND_TOOL_NAME
@@ -19,7 +20,10 @@ from app.store import LanceDBStore, persist_user
 from app.store.sqlite import EventLogger, event_id
 from core.message import QQUserMessage
 
+
 log = logging.getLogger("qqbot.handler")
+
+_ALLOWED_AGENT_TYPE = (SystemAgent, ChatAgent)
 
 
 class MessageHandler(EventHandler[MessageEvent]):
@@ -85,9 +89,9 @@ class MessageHandler(EventHandler[MessageEvent]):
             event.key,
             reply_to=_reply_to_of(event)
         ) as agent:
-            if not isinstance(agent, SystemAgent):
+            if not isinstance(agent, _ALLOWED_AGENT_TYPE):
                 raise TypeError(
-                    f"expected SystemAgent, got {type(agent).__name__}"
+                    f"expected agent type in {_ALLOWED_AGENT_TYPE}, got {type(agent).__name__}"
                 )
 
             work = agent.memory.work

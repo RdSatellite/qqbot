@@ -27,15 +27,17 @@ def _chat_scope_of(ctx: ReactContext) -> str | None:
 
 def get_polisher_hooks(
     polishers: list[Polisher],
-    tool_name: str,
+    in_tool_name: str,
+    out_tool_name: str | None = None,
 ) -> list[Hook]:
     """
     构造 Polisher 的相关 hooks
-    
+
     Args:
         polishers: 使用的 Polisher，按传入顺序排列
-        tool_name: 执行变换的目标工具名
-    
+        in_tool_name: 被拦截的输入工具名
+        out_tool_name: 重建后的输出工具名；None 表示与输入相同
+
     Returns:
         可以直接挂载到 sgllm.agent 上的 React Loop Extension Hooks
     """
@@ -43,10 +45,18 @@ def get_polisher_hooks(
     if not polishers:
         return []
 
-    return [AfterDecide(_make_apply(polishers, tool_name))]
+    return [AfterDecide(_make_apply(
+        polishers,
+        in_tool_name,
+        out_tool_name or in_tool_name,
+    ))]
 
 
-def _make_apply(polishers: list[Polisher], tool_name: str):
+def _make_apply(
+    polishers: list[Polisher],
+    in_tool_name: str,
+    out_tool_name: str,
+):
     """从 polishers 获得完整变换"""
 
     def apply(ctx: ReactContext, round_ctx: ToolCallContext) -> None:
@@ -56,7 +66,7 @@ def _make_apply(polishers: list[Polisher], tool_name: str):
 
         target_calls = [
             call for call in decision.calls
-            if call.name == tool_name
+            if call.name == in_tool_name
         ]
         if not target_calls:
             return
@@ -103,7 +113,7 @@ def _make_apply(polishers: list[Polisher], tool_name: str):
             polished_calls = [
                 OpenAIToolCall(
                     id=f"{base_id}_{index}",
-                    name=tool_name,
+                    name=out_tool_name,
                     arguments=json.dumps(
                         {"content": text},
                         ensure_ascii=False,
@@ -124,7 +134,7 @@ def _make_apply(polishers: list[Polisher], tool_name: str):
         # 删除所有目标调用，再把整批新调用一次性放回
         new_calls = [
             call for call in decision.calls
-            if call.name != tool_name
+            if call.name != in_tool_name
         ]
         new_calls.extend(polished_calls)
 

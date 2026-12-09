@@ -7,6 +7,7 @@ import time
 from app.event import Event, EventDispatcher, EventType, Handler, Inbox
 from app.qq.send import Sender
 from app.store.sqlite import EventLogger
+from app.agent.reko.cache import RekoConceptCache
 
 
 log = logging.getLogger("qqbot")
@@ -14,6 +15,7 @@ log = logging.getLogger("qqbot")
 _SNAPSHOT_AGE = 7 * 24 * 3600        # 压缩 7 天前的终态事件
 _SNAPSHOT_KEEP = 4                   # 只保留最近 4 条快照
 _MAINTENANCE_INTERVAL = 24 * 3600    # 维护周期
+_CONCEPT_CACHE_INTERVAL = 12 * 3600   # Concept Cache 同步周期
 
 
 class Application:
@@ -23,7 +25,8 @@ class Application:
         self,
         sender: Sender,
         dispatcher: EventDispatcher,
-        logger: EventLogger
+        logger: EventLogger,
+        concept_cache: RekoConceptCache | None = None
     ) -> None:
         self._sender = sender
         self._dispatcher = dispatcher
@@ -32,6 +35,7 @@ class Application:
         self._inbox = Inbox()
         self._closed = asyncio.Event()
         self._submit_lock = asyncio.Lock()
+        self._concept_cache = concept_cache
 
     # --- Apis --- #
 
@@ -87,15 +91,20 @@ class Application:
         sender_task = asyncio.create_task(self._sender.run())
         pump_task = asyncio.create_task(self._dispatcher.run(self._inbox))
         maintenance_task = asyncio.create_task(self._maintenance())
+        concept_cache_task = (
+            asyncio.create_task(self._sync_concept_cache())
+            if self._concept_cache is not None
+            else None
+        )
 
         try:
             await self._closed.wait()
         except asyncio.CancelledError:
             # Ctrl-C：先完成关闭流程，再把取消继续抛出
-            await self._shutdown(sender_task, pump_task, maintenance_task)
+            await self._shutdown(sender_task, pump_task, maintenance_task, concept_cache_task)
             raise
         else:
-            await self._shutdown(sender_task, pump_task, maintenance_task)
+            await self._shutdown(sender_task, pump_task, maintenance_task, concept_cache_task)
 
     async def close(self) -> None:
         """请求关闭"""
@@ -106,6 +115,7 @@ class Application:
         sender_task: asyncio.Task[None],
         pump_task: asyncio.Task[None],
         maintenance_task: asyncio.Task[None],
+        concept_cache_task: asyncio.Task[None] | None,
     ) -> None:
         """停止接收、等待在飞工作、排空发送、关闭日志"""
 
@@ -141,6 +151,10 @@ class Application:
 
             # 等待维护任务真正结束（包括正在执行的 to_thread）
             await asyncio.gather(maintenance_task, return_exceptions=True)
+
+            # 等待正在进行的 ConceptCache 同步结束
+            if concept_cache_task is not None:
+                await asyncio.gather(concept_cache_task, return_exceptions=True)
         finally:
             self._logger.close()
 
@@ -166,3 +180,25 @@ class Application:
                 )
             except TimeoutError:
                 pass   
+
+    async def _sync_concept_cache(self) -> None:
+        """周期性同步 concept_cache；首次同步已在启动前完成"""
+
+        while not self._closed.is_set():
+            try:
+                # 等待同步周期
+                await asyncio.wait_for(
+                    self._closed.wait(),
+                    timeout=_CONCEPT_CACHE_INTERVAL,
+                )
+            except TimeoutError:
+                pass
+
+            if self._closed.is_set():
+                return
+
+            try:
+                await self._concept_cache.sync()
+            except Exception:
+                # Cache 同步不重要，放行
+                log.exception("Concept cache sync failed")

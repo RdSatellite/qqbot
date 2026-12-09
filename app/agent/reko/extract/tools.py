@@ -30,7 +30,7 @@ from app.store.lancedb.reko_claims import (
 from app.store.tool.utils import chat_where, time_where
 
 
-_HISTORY_LIMIT = 16
+_HISTORY_LIMIT = 32
 
 
 # --- utils --- #
@@ -103,6 +103,7 @@ def make_list_claims_tool(
     event: RekoExtractEvent,
     registry: AliasRegistry,
 ) -> OpenAIFunction:
+    
     allowed = event.concepts
 
     def list_claims_tool(concept: str) -> str:
@@ -133,6 +134,7 @@ def make_commit_claim_tool(
     event: RekoExtractEvent,
     registry: AliasRegistry,
 ) -> OpenAIFunction:
+    
     allowed = event.concepts
 
     def commit_claim_tool(
@@ -197,14 +199,14 @@ def make_commit_claim_tool(
     return OpenAIFunction.from_callable(
         commit_claim_tool,
         tool_description=(
-            "提交一条 claim；这是唯一的写入口，新增、合并、取代都通过它完成。"
-            "supersedes 使用读取工具返回的别名（如 C2），没有则留空。"
+            "提交一条 claim。"
+            "唯一写入口，新增、合并、取代均通过此工具完成。"
         ),
         param_descriptions={
             "concept": f"concept，如 user:<id> / group:<id>；对话中出现过: {', '.join(allowed)}",
             "text": "原子、自包含的论断文本",
             "confidence": (
-                f"信心水平，允许值：{', '.join(sorted(CONFIDENCE_LEVELS))}"
+                f"信心水平，允许的值：{', '.join(sorted(CONFIDENCE_LEVELS))}"
             ),
             "evidence": "支持该论断的证据（消息引用或片段）",
             "supersedes": "被取代的 claim 别名（如 C2），可选",

@@ -2,17 +2,13 @@
 
 import time
 from datetime import datetime
-from typing import Any
+from typing import Any, override
 
 from sgllm.message import BaseMessage, Role
 
 
 class QQUserMessage(BaseMessage):
-    """
-    QQUserMessage 即携带用户元数据的用户消息。
-
-    与 sgllm.message.UserMessage 并列，额外携带 QQ 会话的身份字段。
-    """
+    """QQUserMessage 即 QQ 聊天中的 user_message"""
 
     def __init__(
         self,
@@ -33,11 +29,13 @@ class QQUserMessage(BaseMessage):
         self.message_id = message_id
         self.at = at
 
-    def to_dict(self) -> dict[str, Any]:
-        return {"role": str(self.role), "content": self.render()}
+    # --- Override BaseMessage --- #
 
-    def render(self) -> str:
-        if not self.user_name:
-            return self.content or ""
+    @override
+    def format(self) -> str:
         stamp = datetime.fromtimestamp(self.at).strftime("%Y-%m-%d %H:%M:%S")
-        return f"[{stamp}] {self.user_name}: {self.content or ''}"
+        return f"[{stamp}] {self.user_name}({self.user_id[-6:]}): {self.content}"
+
+    @override
+    def to_dict(self) -> dict[str, Any]:
+        return {"role": str(self.role), "content": self.format()}

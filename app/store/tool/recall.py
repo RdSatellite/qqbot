@@ -225,8 +225,8 @@ class _LockedRecallTool(OpenAIFunction):
         return cls.from_callable(
             unlock,
             tool_description=(
-                "启动子代理执行更复杂的记忆检索。"
-                "当前锁定中：调用此工具后，在下一轮将会解锁并可见。"
+                "努力想起以前发生过的事情。"
+                "锁定中：调用此工具后，在下一轮将会解锁并可见。"
                 "在 Remember Tool 无法解决问题时尝试解锁并使用此工具。"
             ),
             param_descriptions={},
@@ -246,10 +246,10 @@ class _UnlockedRecallTool(OpenAIFunction):
         return cls.from_callable(
             schema,
             tool_description=(
-                "提交一个记忆检索任务，执行记忆搜索。"
+                "努力想起以前发生过的事情。"
                 "这将会启动一个子代理，检索历史聊天记录并返回检索报告。"
                 "注意：子代理将不会与你分享记忆，因此，你应该在参数 ``task`` 中完全描述任务，而不要采用上下文指代。"
-                "非常昂贵，尽量少用"
+                "会陷入一小段时间的思考"
             ),
             param_descriptions={
                 "task": "检索任务描述",

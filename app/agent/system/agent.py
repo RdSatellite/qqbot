@@ -5,10 +5,10 @@ from typing import Any
 
 from sgllm.agent import Agent
 from sgllm.agent.loop import ReactContext, react_loop
+from sgllm.message import BaseMessage
 
 from core.agent.sleep import Sleep
 from core.agent.wait import Wait
-from core.message import QQUserMessage
 
 
 class SystemAgent(Agent, Sleep, Wait):
@@ -20,14 +20,14 @@ class SystemAgent(Agent, Sleep, Wait):
 
         super().__init__(*args, **kwargs)
 
-    def invoke_with_message(self, message: QQUserMessage) -> str:
-        """以携带用户 meta 的消息执行一次回合。
-
-        与继承自库的 ``invoke(prompt: str)`` 并列：后者用于合成消息（如 Wait 唤醒），
-        本方法用于真实的入站用户消息。
+    def invoke_with_message(self, msg: BaseMessage) -> str:
+        """
+        以 Message 唤醒。
+        
+        即绕过库 UserMessage 的构造，以自定义消息类开始。
         """
 
-        self.memory.append([message])
+        self.memory.append([msg])
 
         ctx = ReactContext.default(self.llm, deepcopy(self.tools))
         ctx.max_steps = self.max_steps

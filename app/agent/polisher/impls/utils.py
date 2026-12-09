@@ -13,7 +13,7 @@ def format_history(
     history: list[BaseMessage],
     limit: int,
 ) -> str:
-    """把外层对话历史渲染成纯文本上下文。"""
+    """把外层对话历史渲染成纯文本上下文"""
 
     visible = [
         message
@@ -30,7 +30,7 @@ def format_history(
         speaker = "Other" if isinstance(message, (UserMessage, QQUserMessage)) else "You"
 
         if isinstance(message, QQUserMessage):
-            content = message.render()
+            content = message.format()
         elif isinstance(message, AssistantMessage):
             content = message.content
         elif isinstance(message, UserMessage):  # 向前兼容

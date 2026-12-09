@@ -9,7 +9,7 @@ from app.event import Event, EventType, Key
 from core.message import QQUserMessage
 
 
-MEMORY_LIMIT = 128  # 子代理记忆窗口
+MEMORY_LIMIT = 48  # 子代理记忆窗口
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any
 
+from sgllm.agent.exts import Invisable
 from sgllm.agent.loop import ReactContext
 from sgllm.agent.tool import ToolCallContext
 from sgllm.llm.tool.provider.openai import OpenAIFunction
@@ -18,13 +19,15 @@ SEND_TOOL_NAME = "send_message"
 
 
 @dataclass
-class SendMessagesTool(OpenAIFunction, ContextArgs):
+class SendMessagesTool(OpenAIFunction, ContextArgs, Invisable):
     
     chat_scope: str = ""
     chat_id: str = ""
     reply_to: str | None = None
 
     outbox: Outbox | None = field(default=None, repr=False, compare=False)
+
+    _visable: bool = True
 
     # --- Impl ContextArgs --- #
 
@@ -39,6 +42,14 @@ class SendMessagesTool(OpenAIFunction, ContextArgs):
 
     def read_round_ctx(self, ctx: ToolCallContext) -> None:
         pass
+
+    # --- Impl Invisable --- #
+
+    def set_visable(self, visable: bool) -> None:
+        self._visable = visable
+
+    def get_visable(self) -> bool:
+        return self._visable
 
     # --- Override Function --- #
 

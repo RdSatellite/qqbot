@@ -17,7 +17,7 @@ from app.store import LanceDBStore
 from core.reko.aliases import AliasRegistry
 
 
-_EXTRACT_MAX_STEPS = 48
+_EXTRACT_MAX_STEPS = 32
 
 
 def get_reko_extract_subagent(
@@ -26,9 +26,10 @@ def get_reko_extract_subagent(
     embed: BaseEmbeddingFunction,
     event: RekoExtractEvent,
 ) -> Agent:
-    """构造抽取子代理；别名注册表随本次运行创建"""
+    """构建 Reko extract 子代理"""
 
-    registry = AliasRegistry()
+    registry = AliasRegistry()      # 用于代称替换
+
     tools = [
         make_search_claims_tool(store, embed, event, registry),
         make_list_claims_tool(store, event, registry),

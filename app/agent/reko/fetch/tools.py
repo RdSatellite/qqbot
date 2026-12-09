@@ -135,9 +135,9 @@ def make_reko_fetch_tool(
     return RekoFetchTool.from_callable(
         reko,
         tool_description=(
-            "检索长期记忆（claims），以自然语言回答关于用户、群或其它对象的信息。"
+            "想起关于用户（他人）、群聊（会话）的事情，取回它们的画像。"
             "会启动一个子代理，每回合最多调用 3 次。"
-            "在 task 中直接写清楚想了解的内容和对象，不要依赖上下文指代。"
+            "你需要在 task 中直接写清楚想了解的内容和对象，task 不会继承你现在的任何上下文！"
         ),
         param_descriptions={
             "task": "用自然语言完整描述你想了解的内容",

@@ -7,28 +7,17 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 
 from sgllm.agent import Agent
-from sgllm.agent.memory import AgentMemory
 from sgllm.embed import BaseEmbeddingFunction
 from sgllm.llm.provider.deepseek import DeepSeek
-from sgllm.llm.tool import Function, ToolCallLLM
+from sgllm.llm.tool import ToolCallLLM
 
-from core.agent.sleep import get_sleep_hooks, make_sleep_tool
-from core.agent.wait import get_wait_hooks, make_wait_tool
-from core.tool.ctx_args import get_ctx_args_hooks
-
-from app.agent.polisher.empty_reply import make_empty_reply_tool
-from app.agent.polisher.impls.laconic import LaconicPolisher
-from app.agent.polisher.impls.qq_guy import QQGuyPolisher
-from app.agent.polisher.lib import get_polisher_hooks
-from app.agent.system.agent import SystemAgent
-from app.agent.system.prompt import SYSTEM_PROMPT as SYSTEM_PROMPT_FOR_SYSTEM_AGENT
-from app.chat.time import CurrentTimeBlock
-from app.chat import ChatInfo, get_chat_hooks
-from app.agent.log import get_log_hooks
-from app.agent.reko import make_reko_fetch_tool
-from app.qq.send import Outbox, SEND_TOOL_NAME, make_send_tool
+from app.agent.chatbot.lib import get_chat_agent
+from app.agent.reko.cache import RekoConceptCache
+from app.agent.system.lib import get_system_agent
+from app.chat import ChatInfo
+from app.qq.send import Outbox
 from app.store import LanceDBStore
-from app.store.tool import always_remember, make_recall_tool, make_remember_tool
+from app.store.tool import always_remember
 
 _SEED_MESSAGES = 64     # 在会话创建之初回填的最近消息条数
 
@@ -59,6 +48,7 @@ class AgentManager:
         store: LanceDBStore,
         embed: BaseEmbeddingFunction,
         outbox: Outbox,
+        concept_cache: RekoConceptCache,
     ) -> None:
         if not api_key:
             raise ValueError("api_key cannot be empty.")
@@ -66,16 +56,8 @@ class AgentManager:
         self._outbox = outbox
         self._store = store
         self._embed = embed
+        self._concept_cache = concept_cache
         self._llm = DeepSeek(api_key=api_key)
-        self._polishers = [
-            LaconicPolisher(self._llm),
-            QQGuyPolisher(self._llm),
-        ]
-
-        # 跨会话共享、且无状态的工具
-        self._static_tools: list[Function] = [
-            make_empty_reply_tool(),
-        ]
 
         self._agents: dict[AgentKey, AgentGuard] = {}
 
@@ -119,35 +101,13 @@ class AgentManager:
 
     async def _create(self, chat_info: ChatInfo) -> Agent:
 
-        agent = SystemAgent(
-            AgentMemory.default(
-                SYSTEM_PROMPT_FOR_SYSTEM_AGENT,
-                context_blocks=[CurrentTimeBlock()]
-            ),
+        agent = get_chat_agent(
             self._llm,
-            max_steps=32,
-        )
-
-        agent.set_tools([
-            make_sleep_tool(agent),
-            make_wait_tool(agent),
-            make_send_tool(self._outbox),
-            make_remember_tool(self._store, self._embed),
-            make_recall_tool(self._store, self._embed, self._llm),
-            make_reko_fetch_tool(self._store, self._embed, self._llm),
-            *self._static_tools,
-        ])
-
-        agent.hook_manager.register(
-            *get_chat_hooks(chat_info),      # BeforeLoop(-1): 发布 chat_info
-            *get_ctx_args_hooks(),           # BeforeLoop(0) / BeforeExec(0): 工具读取 ctx
-            *get_sleep_hooks(agent),         # BeforeLoop(0) 重置 / BeforeRound(3) 停止
-            *get_wait_hooks(agent),          # BeforeRound(3) 等待中停止
-            *get_log_hooks(),                # AllHooks(0): 日志
-            *get_polisher_hooks(             # AfterDecide(0): 润色 send
-                self._polishers,
-                tool_name=SEND_TOOL_NAME,
-            ),
+            self._store,
+            self._embed,
+            self._outbox,
+            chat_info,
+            self._concept_cache,
         )
 
         # 立即尝试找回 Agent 记忆

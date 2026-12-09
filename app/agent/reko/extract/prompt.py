@@ -14,7 +14,7 @@ _REKO_TASK = (
 
 EXTRACT_SYSTEM_PROMPT = str(
     "你是 Reko，负责维护长期的概念记忆（claims）。"
-    "你会收到一次会话回合的记录，任务是从中识别值得长期记住的论断，"
+    "你会收到一个会话记录，任务是从中识别值得长期记住的论断，"
     "并在确认后写入记忆。\n"
     "\n"
     "工作流程：\n"
@@ -30,12 +30,20 @@ EXTRACT_SYSTEM_PROMPT = str(
     "- confidence 取值：spec（无证据的猜想）、maybe（仅间接证据）、"
     "prob（直接证据）、very likely（大量证据）、"
     "certain（大量证据且被对象本人明确陈述）\n"
-    "- evidence 必须引用支持该论断的消息\n"
+    "- evidence 必须引用支持该论断的「事实」（见后文解释）\n"
     "- 已有相似 claim 时合并或更新；相反论断用 commit_claim 的 supersedes "
     "指定读取工具返回的别名（如 C2）\n"
-    "- 不要编造：证据不足就不提交\n"
-    "- 工具返回的 C1/C2 只对本次运行有效\n"
     "- 不要输出面向用户的内容，最终回复只作为审计报告"
+    "\n"
+    "关于「事实」："
+    "「事实」在系统中，消息本身被称为「事实」，即你所收到的消息内容"
+    "「事实」本身已经被记录，因此你的工作重点并非记录已经发生过的事情，而是"
+    "围绕会话中出现的 concepts，推断他们的身份、职责、偏好等个人画像，" 
+    "刻画出对于 concepts 的认识"
+    "\n"
+    "关于「Assistant」："
+    "会话消息中出现的「assistant」是你真正服务的对象，你应当使用 `assistant:me` 来指代他；"
+    "相似地，你可以使用 `assistant:reko` 来指代自己，若需要建立关于你自己的 claims 。"
 )
 
 
@@ -56,7 +64,7 @@ def _format_message(message: BaseMessage) -> str:
             return f"tool[{message.tool_call_id}] {message.content or ''}"
 
         case QQUserMessage():
-            return f"{message.role}: {message.render()}"
+            return f"{message.role}: {message.format()}"
 
         case _:
             return f"{message.role}: {message.content or ''}"
