@@ -20,7 +20,7 @@ SEND_TOOL_NAME = "send_message"
 
 @dataclass
 class SendMessagesTool(OpenAIFunction, ContextArgs, Invisable):
-    
+
     chat_scope: str = ""
     chat_id: str = ""
     reply_to: str | None = None

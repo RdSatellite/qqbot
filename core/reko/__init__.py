@@ -1,6 +1,6 @@
 # package reko (core.reko) 定义 reko 的领域模型与运行期别名
 
-from .aliases import AliasRegistry
+from .aliases import AliasTable
 from .claim import (
     CONFIDENCE_LEVELS,
     CONCEPT_TYPES,
@@ -14,7 +14,7 @@ from .claim import (
 )
 
 __all__ = [
-    "AliasRegistry",
+    "AliasTable",
     "CONFIDENCE_LEVELS",
     "CONCEPT_TYPES",
     "Claim",

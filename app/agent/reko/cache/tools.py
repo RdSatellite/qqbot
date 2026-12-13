@@ -80,7 +80,7 @@ def make_who_is_tool(cache: RekoConceptCache) -> WhoIsTool:
     tool = WhoIsTool.from_callable(
         schema,
         tool_description=(
-            "想起某人的基本信息"
+            "想起某个概念的基本信息"
             "通过消息列表中可见的 username 查询"
             "如果发现自己不知道对方是谁，就调用这个工具 ^_^"
         ),

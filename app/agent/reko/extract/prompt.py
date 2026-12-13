@@ -2,7 +2,7 @@
 
 from sgllm.message import BaseMessage, ToolCallMessage, ToolMessage
 
-from app.agent.reko.extract.event import RekoExtractEvent, MEMORY_LIMIT
+from app.agent.reko.extract.event import RekoExtractEvent
 from core.message import QQUserMessage
 
 
@@ -14,7 +14,7 @@ _REKO_TASK = (
 
 EXTRACT_SYSTEM_PROMPT = str(
     "你是 Reko，负责维护长期的概念记忆（claims）。"
-    "你会收到一个会话记录，任务是从中识别值得长期记住的论断，"
+    "你会收到一个会话记录，任务是从中识别值得长期记住的「认识」（见后文解释），"
     "并在确认后写入记忆。\n"
     "\n"
     "工作流程：\n"
@@ -27,23 +27,34 @@ EXTRACT_SYSTEM_PROMPT = str(
     "规则：\n"
     "- claim 必须原子、自包含，不依赖上下文指代\n"
     "- concept 应尽量使用对话中出现过的值（提示中已列出）\n"
-    "- confidence 取值：spec（无证据的猜想）、maybe（仅间接证据）、"
-    "prob（直接证据）、very likely（大量证据）、"
-    "certain（大量证据且被对象本人明确陈述）\n"
+    "- confidence 取值：spec（猜想）、maybe（少量证据）、"
+    "prob（大量证据）、"
+    "certain（完全可信）\n"
     "- evidence 必须引用支持该论断的「事实」（见后文解释）\n"
-    "- 已有相似 claim 时合并或更新；相反论断用 commit_claim 的 supersedes "
-    "指定读取工具返回的别名（如 C2）\n"
+    "- 已有相似 claim 时合并或更新\n"
     "- 不要输出面向用户的内容，最终回复只作为审计报告"
     "\n"
-    "关于「事实」："
+    "关于「事实」：\n"
     "「事实」在系统中，消息本身被称为「事实」，即你所收到的消息内容"
-    "「事实」本身已经被记录，因此你的工作重点并非记录已经发生过的事情，而是"
-    "围绕会话中出现的 concepts，推断他们的身份、职责、偏好等个人画像，" 
-    "刻画出对于 concepts 的认识"
     "\n"
-    "关于「Assistant」："
-    "会话消息中出现的「assistant」是你真正服务的对象，你应当使用 `assistant:me` 来指代他；"
-    "相似地，你可以使用 `assistant:reko` 来指代自己，若需要建立关于你自己的 claims 。"
+    "关于「Assistant」：\n"
+    "会话消息中出现的「assistant」是你真正服务的对象，你应当使用 `me` 来指代他；"
+    "相似地，你可以使用 `reko` 来指代自己，若需要建立关于你自己的 claims 。"
+    "\n"
+    "你应该做什么？：\n"
+    "claim 本体应该传达对于 concepts 本身的「认识」，而非复述「事实」，具体来说："
+    "- 他是谁？\n"
+    "- 他的 职业/职责 是什么？\n"
+    "- 他对什么事物的看法是怎么样的？我们可以推断出他是怎样的？\n"
+    "- 他喜欢什么？讨厌什么？\n"
+    "- 「Assistant」应该怎么看待他？他又可能怎么看待「Assistant」？\n"
+    "- etc.\n"
+    "在 claim 本体中写出「认识」（而不是「事实」），在 evidence 中引用「事实」"
+    "\n"
+    "关于「信心」：\n"
+    "所有人都可能在开玩笑，甚至可能在说谎，建立一个高信心的 claim 需要基于我们对于 concept 的已有认识，"
+    "形成稳定推断。因此，如果我们 **不了解** 某个 concept，你应该让信心程度从 spec 或 maybe 开始，"
+    "随着已有 claims 的逐渐增加，提高信心程度。"
 )
 
 
@@ -73,17 +84,25 @@ def _format_message(message: BaseMessage) -> str:
 def build_prompt(event: RekoExtractEvent) -> str:
     """构造一次抽取任务的用户提示"""
 
+    if event.chat_scope == "c2c":
+        session = "[会话] （这是两人之间的对话）"
+    elif event.chat_alias is not None:
+        session = f"[会话] {event.chat_scope}:{event.chat_alias}"
+    else:
+        session = f"[会话] {event.chat_scope}"
+
     concepts = ", ".join(event.concepts)
     memory = "\n".join(
-        _format_message(message) for message in event.memory[-MEMORY_LIMIT:]
+        _format_message(message)
+        for message in event.memory
     )
 
     return "\n".join([
         *_REKO_TASK,
         "",
-        f"[会话] {event.chat_scope}:{event.chat_id}",
+        session,
         f"[出现过的的 concept] {concepts}",
         "",
-        "[本回合记忆]",
+        "[会话记录]",
         memory,
     ])

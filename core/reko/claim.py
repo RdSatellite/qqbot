@@ -6,13 +6,12 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, get_args
 
 
-type ConceptType = Literal["user", "group"]
+type ConceptType = Literal["user", "group", "assistant", "unknown"]
 type ClaimStatus = Literal["active", "superseded"]
 type ConfidenceLevel = Literal[
     "spec",         # 猜想，无任何证据
     "maybe",        # 仅间接证据表明
     "prob",         # 直接证据显示
-    "very likely",  # 大量证据
     "certain",      # 大量证据表明，且被对象直接明确陈述
 ]
 
@@ -73,9 +72,13 @@ def claim_hash(concept: str, text: str) -> str:
 
 
 def concept_type_of(concept: str) -> ConceptType:
-    """从 concept 字符串解析类型（user / group）"""
+    """从 concept 字符串解析类型，无法识别时返回 unknown"""
+
+    if concept in ("me", "reko"):
+        return "assistant"
 
     kind, _, ident = concept.partition(":")
-    if kind not in CONCEPT_TYPES or not ident:
-        raise ValueError(f"invalid concept: {concept!r}")
-    return kind
+    if kind in CONCEPT_TYPES and ident:
+        return kind
+
+    return "unknown"

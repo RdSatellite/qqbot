@@ -6,6 +6,7 @@ from sgllm.llm.structured import StructuredLLM, StructuredReq
 from sgllm.message import SystemMessage, UserMessage    # 转为库原生操作，使用 sgllm.UserMessage
 
 from ..base import PolishContext, Polisher
+from ..structured import send_structured
 from .utils import format_request
 
 
@@ -16,9 +17,10 @@ _SYSTEM_PROMPT = """
 
 1. 删除所有 Markdown 语法
 2. 每个 str 独立成段，并且只能表达一个观点。单条 str 不允许出现两个自然段。
-3. 不能改变原意，或者添加原文没有的信息
-4. 谨慎使用 。？！等非逗号的标点符号，正常的断句是直接拆成两个 str，除非需要用它们来表达特殊情绪。否则把句末标点直接删除
-5. 对话历史是外层聊天产生的上下文，不是你自己的对话记录；只用于理解人称、语气和指代，不要把它当成你的发言，也不要复述历史内容
+3. 含有关联词（如因为...所以）的单条 str，允许使用逗号隔开，但不宜使用其它标点符号（如；等）
+4. 不能改变原意，或者添加原文没有的信息
+5. 谨慎使用 。？！等非逗号的标点符号，正常的断句是直接拆成两个 str，除非需要用它们来表达特殊情绪。否则把句末标点直接删除
+6. 对话历史是外层聊天产生的上下文，不是你自己的对话记录；只用于理解人称、语气和指代，不要把它当成你的发言，也不要复述历史内容
 
 e.g.
 
@@ -92,7 +94,7 @@ class QQGuyPolisher(Polisher):
             "schema": QQGuyOutput,
         }
 
-        result = self._llm.send_structured(req)
+        result = send_structured(self._llm, req)
 
         messages = [
             item.strip()

@@ -7,7 +7,7 @@ from sgllm.llm.tool.provider.openai import OpenAIFunction
 from sgllm.message import Role
 
 from app.agent.reko.extract.event import RekoExtractEvent
-from core.reko.aliases import AliasRegistry
+from core.reko.aliases import UnknownAlias
 from core.reko.claim import (
     CONFIDENCE_LEVELS,
     Claim,
@@ -36,12 +36,12 @@ _HISTORY_LIMIT = 32
 # --- utils --- #
 
 
-def _format_claim(alias: str, data: ClaimData) -> str:
+def _format_claim(data: ClaimData) -> str:
     claim = data.payload
     stamp = datetime.fromtimestamp(claim.at).strftime("%Y-%m-%d %H:%M:%S")
 
     return (
-        f"{alias} [{claim.status}, {claim.confidence}, {stamp}] "
+        f"[{claim.status}, {claim.confidence}, {stamp}] "
         f"{claim.text}"
     )
 
@@ -53,7 +53,7 @@ def _format_history(data: HistoryMessageData) -> str:
     if payload.role == Role.ASSISTANT:
         speaker = "You"
     else:
-        speaker = payload.user_name or payload.user_id or "Unknown"
+        speaker = payload.user_name or "Unknown"
 
     return f"[{stamp}] {speaker}: {payload.content}"
 
@@ -65,8 +65,8 @@ def make_search_claims_tool(
     store: LanceDBStore,
     embed: BaseEmbeddingFunction,
     event: RekoExtractEvent,
-    registry: AliasRegistry,
 ) -> OpenAIFunction:
+    
     allowed = event.concepts
 
     def search_claims_tool(concept: str, query: str) -> str:
@@ -75,23 +75,25 @@ def make_search_claims_tool(
         if not query.strip():
             return "Empty query."
 
+        try:
+            concept = event.concept_of(concept)
+        except UnknownAlias:
+            pass
+
         results = search_claims(store, embed, concept, query)
         if not results:
             return "Oops, nothing found."
 
         return "\n".join(
-            _format_claim(registry.put("C", data), data)
+            _format_claim(data)
             for data, _score in results
         )
 
     return OpenAIFunction.from_callable(
         search_claims_tool,
-        tool_description=(
-            "检索当前 concept 下已经存在的 claim。"
-            "返回的 C1/C2 是本次运行内的别名，可用于 commit_claim 的 supersedes。"
-        ),
+        tool_description="检索当前 concept 下已经存在的 claim。",
         param_descriptions={
-            "concept": f"concept，如 user:<id> / group:<id>；对话中出现过: {', '.join(allowed)}",
+            "concept": f"要描述的概念，对话中出现过: {', '.join(allowed)}",
             "query": "用于语义检索的查询文本",
         },
         tool_name="search_claims",
@@ -101,7 +103,6 @@ def make_search_claims_tool(
 def make_list_claims_tool(
     store: LanceDBStore,
     event: RekoExtractEvent,
-    registry: AliasRegistry,
 ) -> OpenAIFunction:
     
     allowed = event.concepts
@@ -109,12 +110,17 @@ def make_list_claims_tool(
     def list_claims_tool(concept: str) -> str:
         """按时间倒序列出某个 concept 下已有的 claim"""
 
+        try:
+            concept = event.concept_of(concept)
+        except UnknownAlias:
+            pass
+
         data = claims_of(store, concept)
         if not data:
             return "Oops, nothing found."
 
         return "\n".join(
-            _format_claim(registry.put("C", item), item)
+            _format_claim(item)
             for item in data
         )
 
@@ -122,7 +128,7 @@ def make_list_claims_tool(
         list_claims_tool,
         tool_description="按时间倒序列出当前 concept 下已有的 claim",
         param_descriptions={
-            "concept": f"concept，如 user:<id> / group:<id>；对话中出现过: {', '.join(allowed)}",
+            "concept": f"要描述的概念，对话中出现过: {', '.join(allowed)}",
         },
         tool_name="list_claims",
     )
@@ -132,7 +138,6 @@ def make_commit_claim_tool(
     store: LanceDBStore,
     embed: BaseEmbeddingFunction,
     event: RekoExtractEvent,
-    registry: AliasRegistry,
 ) -> OpenAIFunction:
     
     allowed = event.concepts
@@ -142,7 +147,6 @@ def make_commit_claim_tool(
         text: str,
         confidence: str,
         evidence: str = "",
-        supersedes: str = "",
     ) -> str:
         """提交一条 claim"""
 
@@ -154,20 +158,11 @@ def make_commit_claim_tool(
                 f"allowed: {', '.join(sorted(CONFIDENCE_LEVELS))}"
             )
 
-        target: ClaimData | None = None
-        if supersedes:
-            resolved = registry.resolve(supersedes)
-            if not isinstance(resolved, ClaimData):
-                return (
-                    f"Unknown claim alias {supersedes!r}; "
-                    f"valid aliases: {registry.aliases()}"
-                )
-            if resolved.payload.concept != concept:
-                return (
-                    f"Alias {supersedes!r} belongs to "
-                    f"{resolved.payload.concept!r}, not {concept!r}"
-                )
-            target = resolved
+        try:
+            concept = event.concept_of(concept)
+        except UnknownAlias:
+            # 不是会话 alias：按原始 concept 处理（允许非会话参与成员）
+            pass
 
         claim = Claim(
             concept=concept,
@@ -186,30 +181,21 @@ def make_commit_claim_tool(
 
         upsert_claims(store, embed, [claim])
 
-        if target is not None:
-            old = target.payload
-            old.status = "superseded"
-            old.superseded_by = claim.claim_hash
-            upsert_claims(store, embed, [old])
-
-            return f"Committed: {claim.text} (supersedes {supersedes}: {old.text})"
-
         return f"Committed: {claim.text}"
 
     return OpenAIFunction.from_callable(
         commit_claim_tool,
         tool_description=(
             "提交一条 claim。"
-            "唯一写入口，新增、合并、取代均通过此工具完成。"
+            "唯一写入口，新增、合并均通过此工具完成。"
         ),
         param_descriptions={
-            "concept": f"concept，如 user:<id> / group:<id>；对话中出现过: {', '.join(allowed)}",
+            "concept": f"要描述的概念，对话中出现过: {', '.join(allowed)}",
             "text": "原子、自包含的论断文本",
             "confidence": (
                 f"信心水平，允许的值：{', '.join(sorted(CONFIDENCE_LEVELS))}"
             ),
             "evidence": "支持该论断的证据（消息引用或片段）",
-            "supersedes": "被取代的 claim 别名（如 C2），可选",
         },
         tool_name="commit_claim",
     )

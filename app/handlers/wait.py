@@ -3,9 +3,11 @@
 import asyncio
 import logging
 import time
+
 from typing import Callable
 
 from app.agent.reko import RekoExtractEvent
+from app.agent.reko.extract.event import build_reko_extract_event
 from app.agent.manager import AgentManager
 from app.agent.system.event import WaitEvent
 from app.event import Event, EventHandler
@@ -114,10 +116,10 @@ class WaitHandler(EventHandler[WaitEvent]):
 
             # 若以 sleep 结束，结算一次 reko
             if isinstance(agent, Sleep) and agent.slept:
-                reko_event = RekoExtractEvent(
-                    chat_scope=event.chat_scope,
-                    chat_id=event.chat_id,
-                    memory=tuple(agent.memory.work.get_messages()),
+                reko_event = build_reko_extract_event(
+                    event.chat_scope,
+                    event.chat_id,
+                    agent.memory.work.get_messages(),
                 )
 
         if reko_event is not None:

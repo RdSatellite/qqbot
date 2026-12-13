@@ -65,7 +65,7 @@ def _make_search_claims_tool(
         ),
         param_descriptions={
             "query": "检索文本",
-            "concept": "可选的 concept，如 user:<id> / group:<id>；留空表示全局",
+            "concept": "要检索的概念，留空时，将会搜索全部概念",
         },
         tool_name="search_claims",
     )

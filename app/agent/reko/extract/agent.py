@@ -14,7 +14,6 @@ from app.agent.reko.extract.tools import (
     make_search_history_tool,
 )
 from app.store import LanceDBStore
-from core.reko.aliases import AliasRegistry
 
 
 _EXTRACT_MAX_STEPS = 32
@@ -28,12 +27,10 @@ def get_reko_extract_subagent(
 ) -> Agent:
     """构建 Reko extract 子代理"""
 
-    registry = AliasRegistry()      # 用于代称替换
-
     tools = [
-        make_search_claims_tool(store, embed, event, registry),
-        make_list_claims_tool(store, event, registry),
-        make_commit_claim_tool(store, embed, event, registry),
+        make_search_claims_tool(store, embed, event),
+        make_list_claims_tool(store, event),
+        make_commit_claim_tool(store, embed, event),
         make_search_history_tool(store, embed, event),
     ]
 

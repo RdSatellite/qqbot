@@ -1,88 +1,97 @@
-# 提案：ImmersePolisher
+# 提案：实现 `SmeilyPolisher`
 
 ## 目标
 
-在 `app/agent/polisher/impls/immerse.py` 定义 `ImmersePolisher`：
+在 `app/agent/polisher/impls/smeily.py` 定义 `SmeilyPolisher`，为最终消息加入**一个**情绪符号：
 
-- 从 `PolishContext.history` 中找出会话里出现过的用户概念。
-- 从 `RekoConceptCache` 读取这些概念的卡片。
-- 使用给定的 Emma 提示词，调整原始意图：补充重点、删除不必要意图、重排优先级。
-- 允许输出为空（表示当前不需要表达）。
+1. 如果对方能从已有消息推断出 Assistant 接下来要说的话 → 删去后面的消息，用一个情绪符号替代；
+2. 如果 Levelt 的**完整**预期变化里包含情绪需求 → 在开头或末尾追加一个情绪符号。
 
-## 概念来源
+一次最多只操作一个符号。
 
-- 扫描 `QQUserMessage`：`user_id` → `user:<id>`，`user_name` → 展示名。
-- 按最后一次出现位置取最近 `max_concepts` 个。
-- `cache.get_by_concept(concept)` 取卡片，`KeyError` 跳过。
-- 按提示词规则 2，**提示词中不出现 `user:...`**，只用展示名标注卡片。
-- 群概念 `group:<chat_id>` 无法从 history 推导，暂不处理。
+## 依赖：Levelt 暴露完整 changes
+
+`Smeily` 需要 Levelt 的完整预期变化（不是 encode 里按 style 截取后的子集）。
+
+在 `levelt.py`：
+
+```python
+LEVELT_CHANGES_KEY = "levelt.changes"
+```
+
+`polish` 中，`reorganize` 之后：
+
+```python
+ctx.extra[LEVELT_CHANGES_KEY] = changes
+return self.encode(...)
+```
+
+`PolishContext.extra` 在整条 pipeline 中是同一个 dict，因此后续 polisher 可以读取。
 
 ---
 
-## `app/agent/polisher/impls/immerse.py`
+## `app/agent/polisher/impls/smeily.py`
 
 ```python
-# immerse.py (polisher.impls.immerse) 定义结合 ConceptCache 的 Immerse Polisher
+# smeily.py (polisher.impls.smeily) 定义情绪符号 Polisher
+
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from sgllm.llm.structured import StructuredLLM, StructuredReq
-from sgllm.message import BaseMessage, SystemMessage, UserMessage
-
-from app.agent.reko.cache.concept import RekoConceptCache
-from core.message import QQUserMessage
+from sgllm.message import SystemMessage, UserMessage
 
 from ..base import PolishContext, Polisher
-from .utils import format_history
+from .levelt import LEVELT_CHANGES_KEY, _scene
 
 
-_MAX_CONCEPTS = 8
-_CONTEXT_MESSAGES = 64
+type EmotionSymbol = Literal["^_^", ":)", ">_<!", ":(", "owo"]
 
 
-_SYSTEM_PROMPT = """
-你是 Emma，正在 Polisher Pipeline 中工作。
+_SMEILY_SYSTEM_PROMPT = """
+你是 Smeily，负责在最终消息中加入情绪符号。
 
-你正在为「Assistant」工作，你需要结合已知的概念，使待处理的原始意图真正地 “加入” 到会话当中。
+你会得到：场景、当前消息列表、以及 Levelt 的完整预期变化。
 
-具体来说：
+两种使用方式，最多只能使用一个情绪符号：
 
-1. 通过所给概念，判断出「Assistant」和其它交谈者的核心利益和关注切入点；
-2. 推断此时最应当优先关注的意图，形成认知重点。如果你认为原始意图中已经具有，把它放在优先的顺序，如果没有，就添加它；
-3. 推断此时「Assistant」可能不应当、或者不必要表达的意图，并把它们从原始意图中删去；
+A. 如果对方很可能已经从之前的消息推断出 Assistant 接下来要说的话，
+   删去从某条开始的后文，并用一个情绪符号替代。
+
+B. 否则，如果预期变化中包含情绪需求（被理解、被认可、安慰、玩笑等），
+   在开头或末尾追加一个情绪符号。
 
 规则：
 
-1. 你所知的概念均为背景知识，禁止复述；
-2. 禁止输入任何内部概念，如 user:... ；
-3. 不要添加上下文中不存在的概念；
-4. 根据你的工作内容，将原始意图偏转为最符合所给概念的形态；
-5. 禁止使用 Markdown
+1. 最多一个情绪符号
+2. 可用符号及其含义：
+   ^_^ (happy)、:) (smile)、>_<! (noticed)、:( (sad)、owo (cute)
+3. 符号必须与语境匹配
+4. A 成立时优先使用 A
+5. 不要输出任何解释或 Markdown
 """
 
 
-class ConceptCacheOutput(BaseModel):
-    """ImmersePolisher 的结构化输出。"""
-
-    messages: list[str] = Field(
-        description="调整后的意图列表；允许删除、添加或重排，也允许为空",
+class SmeilyOutput(BaseModel):
+    action: Literal["none", "replace_tail", "prefix_symbol", "suffix_symbol"] = Field(
+        description="none / replace_tail / prefix_symbol / suffix_symbol",
+    )
+    keep: int = Field(
+        default=0,
+        description="replace_tail 时保留前多少条消息；之后的删除并替换为符号",
+    )
+    symbol: EmotionSymbol | None = Field(
+        default=None,
+        description="要插入的情绪符号；action 为 none 时忽略",
     )
 
 
-class ImmersePolisher(Polisher):
-    """结合 ConceptCache 中的概念，把原始意图调整到当前会话。"""
+class SmeilyPolisher(Polisher):
+    """在最终消息中加入至多一个情绪符号。"""
 
-    def __init__(
-        self,
-        cache: RekoConceptCache,
-        llm: StructuredLLM,
-        max_concepts: int = _MAX_CONCEPTS,
-        context_messages: int = _CONTEXT_MESSAGES,
-    ) -> None:
-        self._cache = cache
+    def __init__(self, llm: StructuredLLM) -> None:
         self._llm = llm
-        self._max_concepts = max_concepts
-        self._context_messages = context_messages
 
     # --- Impl Polisher --- #
 
@@ -90,101 +99,79 @@ class ImmersePolisher(Polisher):
         if not text:
             return []
 
-        cards = self._concept_cards(ctx.history)
-        if not cards:
-            return text
+        changes = ctx.extra.get(LEVELT_CHANGES_KEY, [])
 
-        intended = "\n".join(
-            f"{index}. {item}"
-            for index, item in enumerate(text, start=1)
-        )
-
-        req: StructuredReq[ConceptCacheOutput] = {
+        req: StructuredReq[SmeilyOutput] = {
             "messages": [
-                SystemMessage(_SYSTEM_PROMPT),
+                SystemMessage(_SMEILY_SYSTEM_PROMPT),
                 UserMessage(
-                    f"[已知概念]\n{cards}\n\n"
-                    f"[对话历史]\n"
-                    f"{format_history(ctx.history, self._context_messages)}\n\n"
-                    f"[原始意图]\n{intended}"
+                    f"[场景]\n"
+                    f"{chr(10).join(_scene(ctx.history)) or '(None)'}\n\n"
+                    f"[当前消息]\n"
+                    + "\n".join(
+                        f"{index}. {item}"
+                        for index, item in enumerate(text, start=1)
+                    )
+                    + f"\n\n[Levelt 预期变化]\n"
+                    f"{chr(10).join(changes) or '(None)'}"
                 ),
             ],
-            "schema": ConceptCacheOutput,
+            "schema": SmeilyOutput,
         }
 
-        try:
-            result = self._llm.send_structured(req)
-        except Exception:
-            return text
+        result = self._llm.send_structured(req)
+        return _apply(text, result)
 
-        # 允许为空：由后续 pipeline / empty_reply 处理
-        return [
-            item.strip()
-            for item in result.messages
-            if item.strip()
-        ]
 
-    # --- Concepts --- #
+def _apply(text: list[str], output: SmeilyOutput) -> list[str]:
+    """把 SmeilyOutput 应用到消息列表。"""
 
-    def _concept_cards(self, history: list[BaseMessage]) -> str:
-        """读取历史中出现过的用户概念卡片。"""
+    if output.action == "none" or output.symbol is None:
+        return list(text)
 
-        names: dict[str, str] = {}
-        last_seen: dict[str, int] = {}
+    if output.action == "prefix_symbol":
+        return [output.symbol, *text]
 
-        for index, message in enumerate(history):
-            if not isinstance(message, QQUserMessage):
-                continue
-            if not message.user_id or not message.user_name:
-                continue
+    if output.action == "suffix_symbol":
+        return [*text, output.symbol]
 
-            names[message.user_id] = message.user_name
-            last_seen[message.user_id] = index
-
-        selected = sorted(
-            names,
-            key=lambda user_id: last_seen[user_id],
-            reverse=True,
-        )[: self._max_concepts]
-
-        blocks = []
-        for user_id in selected:
-            concept = f"user:{user_id}"
-            try:
-                card = self._cache.get_by_concept(concept)
-            except KeyError:
-                continue
-
-            blocks.append(f"- {names[user_id]}:\n{card}")
-
-        return "\n\n".join(blocks)
+    # replace_tail
+    keep = max(0, min(output.keep, len(text)))
+    return [*text[:keep], output.symbol]
 ```
 
-## 接入（不在本文件范围）
+## 接入顺序
+
+建议放在 pipeline 最后：
 
 ```python
 polishers = [
-    ImmersePolisher(concept_cache, llm),
+    LeveltPolisher(llm, concept_cache, SYSTEM_PROMPT),
     LaconicPolisher(llm),
     QQGuyPolisher(llm),
+    SmeilyPolisher(llm),
 ]
 ```
 
-放在最前：先让意图进入当前会话语境，再做压缩与 QQ 风格拆分。
+原因：
+
+- Smeily 需要 Levelt 写入的完整 changes，`extra` 会一直保留；
+- 放在最后，符号不会被后续 polisher 删除或拆散；
+- 作用对象是最终要发送的消息列表。
 
 ## 行为与边界
 
-- 没有用户概念、或全部没有卡片 → 原样返回 `text`。
-- 单个卡片缺失 → 跳过该概念。
-- LLM 调用失败 → 原样返回，不中断 pipeline。
-- 输出允许为空；最终由 pipeline 的 `empty_reply` 处理。
-- 提示词不包含 `user:...`；同名用户只按展示名展示，可能出现重复标签。
-- 只覆盖 `user:<id>`；群概念暂不处理。
-- 每次 polish 多一次结构化 LLM 调用。
+- `text` 为空 → 返回 `[]`，不调用 LLM。
+- Levelt 没有写入 changes → 按 `(None)` 处理，仍可执行 case 1。
+- `replace_tail` 的 `keep` 会被夹到 `[0, len(text)]`；`keep=0` 表示整段替换为符号。
+- 一次最多一个符号；`none` 时不插入。
+- 符号由 Pydantic Literal 约束，非法符号会在解析阶段失败。
+- 不加 `try/except`：异常直接向上抛出，遵循此前的失败策略。
 
 ## 验证（定稿后统一执行）
 
-- `python -m compileall app/agent/polisher/impls`
-- 用假 cache 与含两个 `QQUserMessage` 的 history，确认卡片块包含两个展示名。
-- 卡片缺失 / LLM 抛错时返回原始 text。
-- 模型返回空列表时，`polish` 返回 `[]`（不回退到原始 text）。
+- case A：可推断的后文被删除，末尾是一个合法符号；
+- case B：开头或末尾追加一个符号，消息内容保持不变；
+- `none`：输出与输入完全相同；
+- 空输入返回 `[]`；
+- 输出中最多一个符号。

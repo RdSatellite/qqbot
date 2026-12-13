@@ -10,7 +10,9 @@ from sgllm.llm.tool import ToolCallLLM
 from app.agent.log import get_log_hooks
 from app.agent.polisher.empty_reply import make_empty_reply_tool
 from app.agent.polisher.impls.laconic import LaconicPolisher
+from app.agent.polisher.impls.levelt import LeveltPolisher
 from app.agent.polisher.impls.qq_guy import QQGuyPolisher
+from app.agent.polisher.impls.smiley import SmileyPolisher
 from app.agent.polisher.lib import get_polisher_hooks
 from app.agent.reko import make_reko_fetch_tool
 from app.agent.reko.cache import (
@@ -29,7 +31,7 @@ from core.tool.ctx_args import get_ctx_args_hooks
 
 from .agent import ChatAgent
 from .prompt import SYSTEM_PROMPT
-from .tools.send import make_chat_send_tool
+from .tools.send import get_send_once_hooks, make_chat_send_tool
 
 
 _MAX_STEPS = 32         # 每次 Loop 允许的最大工具 Round 数
@@ -79,8 +81,10 @@ def get_chat_agent(
     )
 
     polishers = [
-        LaconicPolisher(llm),
+        LeveltPolisher(llm, concept_cache, SYSTEM_PROMPT),
         QQGuyPolisher(llm),
+        LaconicPolisher(llm),
+        SmileyPolisher(llm),
     ]
 
     who_is_tool = make_who_is_tool(concept_cache)
@@ -109,6 +113,7 @@ def get_chat_agent(
             polishers,
             in_tool_name=SEND_TOOL_NAME,
         ),
+        *get_send_once_hooks(),          # AfterExec(0): 本轮发送后结束 Loop
     )
 
     return agent

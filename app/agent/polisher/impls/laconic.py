@@ -8,6 +8,7 @@ from sgllm.llm.structured import StructuredLLM, StructuredReq
 from sgllm.message import SystemMessage, UserMessage
 
 from ..base import PolishContext, Polisher
+from ..structured import send_structured
 from .utils import format_request
 
 
@@ -20,13 +21,13 @@ _SYSTEM_PROMPT = """
 
 你应该：
 
-1. 结合对话历史，判断对方最新发言的意图
-2. 只保留回应这个意图所必需的内容
-3. 删除任何与回应对方无关的内容，或者对同一结论的重复回答，以缩减可能冗长的原文字
-4. 你 **可以** 将回复全部删空，如果对方的最新发言很可能并不希望你回复
-5. 识别出废话，并且把它们全部删空
-6. 禁止使用 Markdown 语法，禁止单条 str 包含多个自然段
-7. 你不能修改原表述，而是只能做删减
+1. 将明显异常的文字删除（例如：毫无征兆地复述对方的问题，或突然提出与对话完全无关的概念，或短期内机械性地已经提出过重复问题）
+2. 在一次回复中，观点只需要阐述一次，若文字在重复阐述相同观点，则将后面的文字删去
+3. 禁止使用 Markdown 语法，禁止单条 str 包含多个自然段
+4. 减少原文字中的无用表述，使得回复能够简洁扼要地传达意图（见 e.g. 3）
+5. 每个 str 独立成段，并且只能表达一个观点。单条 str 不允许出现两个自然段。
+6. 含有关联词（如因为...所以）的单条 str，允许使用逗号隔开，但不宜使用其它标点符号（如；等）
+7. 谨慎使用 。？！等非逗号的标点符号，正常的断句是直接拆成两个 str，除非需要用它们来表达特殊情绪。否则把句末标点直接删除
 
 e.g. 1
 
@@ -83,6 +84,32 @@ why: 通过历史消息时间推断得出，双方消息依然在高频交换（
 
 此时发送 "在的"，"说吧" 这类确认自身存在的消息没有意义，删去。
 
+e.g. 3
+
+with history:
+
+```
+(Other) [2026-12-08 14:17:44] You: 我觉得我的 LeveltSystem 太昂贵了
+```
+
+original:
+
+```
+Levelt 昂贵这件事我想先听你说说具体是哪部分开销大
+```
+
+polished:
+
+```
+具体是哪部分开销大
+```
+
+why:
+
+`Levelt 昂贵这件事` ———— 显然为正在讨论的对象，无需复述
+`我想先听你说说` ———— 实际为强调`你`、`我`、`说`三条信息，而 `你`、`我`、`说` 正是正在发生的事情（用户在和助手聊天），不必说出
+
+
 你的回答应该写入 JSON Schema 中，请注意，拆分的最大条数为 8 条，超出的部分会导致截断
 """
 
@@ -133,7 +160,7 @@ class LaconicPolisher(Polisher):
             "schema": LaconicOutput,
         }
 
-        result = self._llm.send_structured(req)
+        result = send_structured(self._llm, req)
 
         messages = [
             item.strip()

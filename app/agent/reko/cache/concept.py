@@ -83,10 +83,9 @@ _CACHE_SYSTEM_PROMPT = """
 
 _CONFIDENCE_ORDER = {
     "certain": 0,
-    "very likely": 1,
-    "prob": 2,
-    "maybe": 3,
-    "spec": 4,
+    "prob": 1,
+    "maybe": 2,
+    "spec": 3,
 }
 
 

@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 
 from sgllm.agent.loop import ReactContext
+from sgllm.agent.loop.hooks import AfterExec, Hook
+from sgllm.agent.tool import ToolCallContext
 
 from app.chat import chat_binding_of
 from app.qq.send import SEND_TOOL_NAME, Outbox, SendMessagesTool
@@ -22,6 +24,23 @@ class ChatSendTool(SendMessagesTool):
         self.chat_scope = binding.chat_scope
         self.chat_id = binding.chat_id
         self.reply_to = binding.reply_to
+
+
+def get_send_once_hooks(tool_name: str = SEND_TOOL_NAME) -> list[Hook]:
+    """本轮调用过目标工具后，直接结束当前 Loop。"""
+
+    def stop_after_send(
+        ctx: ReactContext,
+        round_ctx: ToolCallContext,
+    ) -> None:
+        decision = round_ctx.extra.get("decision")
+        if decision is None:
+            return
+
+        if any(call.name == tool_name for call in decision.calls):
+            ctx.running = False
+
+    return [AfterExec(stop_after_send)]
 
 
 def make_chat_send_tool(outbox: Outbox) -> ChatSendTool:

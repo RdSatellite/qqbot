@@ -11,6 +11,7 @@ from sgllm.message import BaseMessage, ToolCallMessage
 
 from app.agent.manager import AgentManager
 from app.agent.reko import RekoExtractEvent
+from app.agent.reko.extract.event import build_reko_extract_event
 from app.agent.system.agent import SystemAgent
 from app.agent.chatbot.agent import ChatAgent
 from app.event import Event, EventHandler, MessageEvent
@@ -150,13 +151,9 @@ def _has_sent_message(messages: list[BaseMessage]) -> bool:
 
 def get_reko_event(event: MessageEvent, agent: Agent) -> RekoExtractEvent:
     """生成一个 RekoExtractEvent"""
-    
-    concepts = [f"user:{event.user_id}"]
-    if event.chat_scope == "group":
-        concepts.append(f"group:{event.chat_id}")
 
-    return RekoExtractEvent(
-        chat_scope=event.chat_scope,
-        chat_id=event.chat_id,
-        memory=tuple(agent.memory.work.get_messages()),
+    return build_reko_extract_event(
+        event.chat_scope,
+        event.chat_id,
+        agent.memory.work.get_messages(),
     )
