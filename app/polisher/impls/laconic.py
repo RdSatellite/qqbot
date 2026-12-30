@@ -1,14 +1,13 @@
-# laconic.py (app.agent.polisher.impls.laconic) 定义简洁回复 polisher
+# laconic.py (app.polisher.impls.laconic) 定义简洁回复 polisher
 
 from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from sgllm.llm.structured import StructuredLLM, StructuredReq
+from sgllm.llm.structured import StructuredLLM, StructuredReq, send_structured
 from sgllm.message import SystemMessage, UserMessage
 
 from ..base import PolishContext, Polisher
-from ..structured import send_structured
 from .utils import format_request
 
 

@@ -1,12 +1,11 @@
-# qq_guy.py (app.agent.polisher.impls.qq_guy) 定义 QQ 聊天风格 polisher
+# qq_guy.py (app.polisher.impls.qq_guy) 定义 QQ 聊天风格 polisher
 
 from pydantic import BaseModel, Field
 
-from sgllm.llm.structured import StructuredLLM, StructuredReq
+from sgllm.llm.structured import StructuredLLM, StructuredReq, send_structured
 from sgllm.message import SystemMessage, UserMessage    # 转为库原生操作，使用 sgllm.UserMessage
 
 from ..base import PolishContext, Polisher
-from ..structured import send_structured
 from .utils import format_request
 
 

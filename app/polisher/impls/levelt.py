@@ -1,17 +1,16 @@
-# levelt.py (agent.polisher.impls) 定义 LeveltPolisher，参考 Levelt 理论的 Polisher
+# levelt.py (app.polisher.impls) 定义 LeveltPolisher，参考 Levelt 理论的 Polisher
 
 import re
 from typing import Literal
 from pydantic import BaseModel, Field
 
-from sgllm.llm.structured import StructuredLLM, StructuredReq
+from sgllm.llm.structured import StructuredLLM, StructuredReq, send_structured
 from sgllm.message import BaseMessage, ToolCallMessage, ToolMessage, SystemMessage, UserMessage
 
 from app.agent.reko.cache import RekoConceptCache
 from core.message import QQUserMessage
 
 from ..base import PolishContext, Polisher
-from ..structured import send_structured
 
 
 _MAX_CONCEPTS = 128

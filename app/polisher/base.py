@@ -1,4 +1,4 @@
-# base.py (app.agent.polisher.base) 定义 polisher module 的基础契约
+# base.py (app.polisher.base) 定义 polisher module 的基础契约
 
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable

@@ -4,11 +4,10 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from sgllm.llm.structured import StructuredLLM, StructuredReq
+from sgllm.llm.structured import StructuredLLM, StructuredReq, send_structured
 from sgllm.message import SystemMessage, UserMessage
 
 from ..base import PolishContext, Polisher
-from ..structured import send_structured
 from .levelt import LEVELT_CHANGES_KEY, _scene
 
 

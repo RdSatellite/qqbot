@@ -1,4 +1,4 @@
-# utils.py (app.agent.polisher.impls.utils) 提供 impls 共用的上下文格式化
+# utils.py (app.polisher.impls.utils) 提供 impls 共用的上下文格式化
 
 from sgllm.message import (
     AssistantMessage, 
