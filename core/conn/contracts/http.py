@@ -1,6 +1,6 @@
 # http.py (conn.contracts.http) 定义 REST 通讯与网关地址契约
 
-from typing import Optional, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 
 @runtime_checkable
@@ -27,8 +27,8 @@ class Http(Protocol):
         chat_id: str,
         content: str,
         *,
-        reply_to: Optional[str] = None,
-    ) -> None:
+        reply_to: str | None = None,
+    ) -> str | None:
         """发送一条文本消息。
 
         需要先调用 :meth:`open`。
@@ -40,6 +40,7 @@ class Http(Protocol):
         :param content: 消息正文，按 markdown 发送；超过 4000 字会被截断
         :param reply_to: 要引用的消息 id；``c2c`` / ``group`` 为消息 id，
             ``guild`` 为 msg_id；``None`` 表示不引用
+        :returns: 平台返回的消息 id；响应中取不到时为 ``None``
         :throws: 发送失败时抛出异常
         """
         ...

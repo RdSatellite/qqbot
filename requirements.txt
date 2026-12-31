@@ -7,6 +7,10 @@ python-dotenv>=1.2.4
 # HTTP 客户端
 httpx>=0.28.1
 
+# Web 服务
+fastapi>=0.115
+uvicorn>=0.30
+
 # 结构化输出
 pydantic>=2.14.2
 

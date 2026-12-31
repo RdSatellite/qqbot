@@ -2,7 +2,7 @@
 
 import logging
 from pathlib import Path
-from typing import Awaitable, Callable, Optional, Protocol, Tuple, Union
+from typing import Awaitable, Callable, Protocol
 
 import httpx
 from qqbot_agent_sdk import (
@@ -49,8 +49,8 @@ class DefaultConnection(BaseConnection):
         self,
         app_id: str,
         app_secret: str,
-        on_message: Optional[Callable[[str, dict], Awaitable[None]]] = None,
-        data_dir: Optional[Union[str, Path]] = None,
+        on_message: Callable[[str, dict], Awaitable[None]] | None = None,
+        data_dir: str | Path | None = None,
     ) -> None:
         if not app_id or not app_secret:
             raise ValueError("app_id 与 app_secret 均不能为空")
@@ -61,13 +61,13 @@ class DefaultConnection(BaseConnection):
         self._on_message = on_message or _ignore_message
 
         self._api = QQApiClient(app_id=app_id, client_secret=app_secret)
-        self._http: Optional[httpx.AsyncClient] = None
+        self._http: httpx.AsyncClient | None = None
 
         self._store = WSSessionStore(base_dir=str(data_dir or _DEFAULT_DATA_DIR))
         saved = self._store.get(self._app_id)
         if saved.is_resumable:
-            self._session_id: Optional[str] = saved.session_id
-            self._seq: Optional[int] = saved.seq
+            self._session_id: str | None = saved.session_id
+            self._seq: int | None = saved.seq
         else:
             self._session_id = None
             self._seq = None
@@ -129,25 +129,26 @@ class DefaultConnection(BaseConnection):
         chat_id: str,
         content: str,
         *,
-        reply_to: Optional[str] = None,
-    ) -> None:
-        await self._api.send_text(
+        reply_to: str | None = None,
+    ) -> str | None:
+        result = await self._api.send_text(
             chat_type,
             chat_id,
             content,
             reply_to=reply_to,
             markdown=False,     # 默认禁用 md
         )
+        return result.get("id") if isinstance(result, dict) else None
 
     def get_gateway_url(self) -> str:
         return self._api.get_gateway_url_sync()
 
     # --- Impl Session --- #
 
-    def get_session(self) -> Tuple[Optional[str], Optional[int]]:
+    def get_session(self) -> tuple[str | None, int | None]:
         return self._session_id, self._seq
 
-    def set_session(self, session_id: Optional[str], seq: Optional[int]) -> None:
+    def set_session(self, session_id: str | None, seq: int | None) -> None:
         self._session_id, self._seq = session_id, seq
         if session_id is None:
             self._store.clear(self._app_id)

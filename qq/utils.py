@@ -1,6 +1,6 @@
 # utils.py (qq.utils) 定义 QQ 事件处理的辅助函数
 
-from qqbot_agent_sdk import InboundEvent
+from qqbot_agent_sdk.event_parser import InboundEvent
 
 
 def speaker_of(event: InboundEvent) -> str:

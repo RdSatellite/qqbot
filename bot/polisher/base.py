@@ -11,8 +11,8 @@ class PolishContext:
     """PolisherContext 是 Polish 流程中的上下文"""
 
     history: list[BaseMessage]
-    running: True               # 执行中
     extra: dict[str, Any]       # 任何在过程中产生的其它信息
+    running: bool = True        # 执行中
 
 
 @runtime_checkable
