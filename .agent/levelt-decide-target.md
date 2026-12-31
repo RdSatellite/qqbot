@@ -2,7 +2,7 @@
 
 > 记录时间：2026-12-10
 > 相关代码：`app/agent/polisher/impls/levelt.py`
-> 脚本：`script/test_levelt_target.py`、`script/test_levelt_target_real.py`
+> 脚本：`test/test_levelt_target.py`、`test/test_levelt_target_real.py`
 > 模型：DeepSeek（真实 API）
 
 ## 第一次：合成参数

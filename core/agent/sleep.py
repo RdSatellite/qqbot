@@ -3,12 +3,11 @@
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+from sgllm.agent.exts import ContextArgs
 from sgllm.agent.loop import ReactContext
 from sgllm.agent.loop.hooks import AfterExec, BeforeLoop, BeforeRound, Hook
 from sgllm.agent.tool import ToolCallContext
 from sgllm.llm.tool.provider.openai import OpenAIFunction
-
-from core.tool.ctx_args import ContextArgs
 
 
 _REQUEST_KEY = "sleep.requested"
