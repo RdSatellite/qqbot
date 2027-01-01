@@ -4,7 +4,7 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, cast
+from typing import AsyncIterator
 
 import httpx
 from fastapi import FastAPI
@@ -12,14 +12,11 @@ from sgllm.llm.provider.deepseek import DeepSeek
 
 from bot.agent.director import create_director_agent
 from bot.agent.manager import AgentManager
-from bot.polisher import polish
-from bot.polisher.base import PolishContext, Polisher
+from bot.polisher.base import Polisher
 from bot.polisher.impls.qq_guy import QQGuyPolisher
 from bot.server.config import load_config
 from bot.server.recv import router as recv_router
 from bot.server.recv.schema import RecvReq
-from bot.server.send import client as send_client
-from bot.server.send.schema import ChatType, SendReq
 from core.message import QQUserMessage
 
 
@@ -40,11 +37,8 @@ def _reply_to_of(req: RecvReq) -> str | None:
 async def _serve(
     inbox: asyncio.Queue[RecvReq],
     agents: AgentManager,
-    polishers: list[Polisher],
-    client: httpx.AsyncClient,
-    url: str,
 ) -> None:
-    """消费入站消息：交给会话 Agent 处理、Polisher 渲染并发送回复"""
+    """消费入站消息：转成 QQUserMessage 投递给会话 Agent"""
 
     while True:
         req = await inbox.get()
@@ -65,39 +59,7 @@ async def _serve(
                 key,
                 reply_to=_reply_to_of(req),
             ) as agent:
-                reply = await asyncio.to_thread(agent.invoke, msg)
-                history = list(agent.memory.render())
-
-            if not reply:
-                continue
-
-            ctx = PolishContext(history=history, extra={})
-            try:
-                parts = await asyncio.to_thread(
-                    polish, [reply], ctx, polishers
-                )
-            except Exception:
-                log.exception(
-                    "failed to polish reply for %s:%s, send raw",
-                    req.chat_scope,
-                    req.chat_id,
-                )
-                parts = [reply]
-
-            for index, part in enumerate(parts):
-                part = part.strip()
-                if not part:
-                    continue
-                await send_client.send_message(
-                    client,
-                    url,
-                    SendReq(
-                        chat_type=cast(ChatType, req.chat_scope),
-                        chat_id=req.chat_id,
-                        content=part,
-                        reply_to=_reply_to_of(req) if index == 0 else None,
-                    ),
-                )
+                await agent.receive(msg)
         except asyncio.CancelledError:
             raise
         except Exception:
@@ -124,19 +86,26 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     polishers: list[Polisher] = [QQGuyPolisher(llm)]
 
     inbox: asyncio.Queue[RecvReq] = asyncio.Queue()
-    agents = AgentManager(create_director_agent)
     app.state.inbox = inbox
-    app.state.agents = agents
 
     async with httpx.AsyncClient() as client:
-        worker = asyncio.create_task(
-            _serve(inbox, agents, polishers, client, config.qq_send_url)
+        agents = AgentManager(
+            lambda chat_info: create_director_agent(
+                chat_info,
+                client=client,
+                url=config.qq_send_url,
+                polishers=polishers,
+            )
         )
+        app.state.agents = agents
+
+        worker = asyncio.create_task(_serve(inbox, agents))
         try:
             yield
         finally:
             worker.cancel()
             await asyncio.gather(worker, return_exceptions=True)
+            await agents.close()
 
 
 def create_app() -> FastAPI:

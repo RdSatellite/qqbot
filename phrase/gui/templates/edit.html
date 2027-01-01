@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Phrase 编辑{% endblock %}
+{% block nav %}{% endblock %}
+
+{% block content %}
+  <h2>编辑 #{{ phrase.id }}</h2>
+  <div class="card">
+    <form id="edit-form">
+      <label><span class="hint" data-tip="原句" tabindex="0">original</span>
+        <textarea name="original" rows="2" required>{{ phrase.original }}</textarea>
+      </label>
+      <div class="form-grid">
+        <label><span class="hint" data-tip="句式组成" tabindex="0">pattern</span>
+          <textarea name="pattern" rows="2" required>{{ phrase.pattern }}</textarea>
+        </label>
+        <label><span class="hint" data-tip="对什么样的东西作出回应" tabindex="0">answer_to</span>
+          <textarea name="answer_to" rows="2" required>{{ phrase.answer_to }}</textarea>
+        </label>
+        <label><span class="hint" data-tip="表达了什么样的观点" tabindex="0">demand</span>
+          <textarea name="demand" rows="2" required>{{ phrase.demand }}</textarea>
+        </label>
+        <label><span class="hint" data-tip="在什么样的情绪下作出的表达" tabindex="0">emotion</span>
+          <textarea name="emotion" rows="2" required>{{ phrase.emotion }}</textarea>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="button" onclick="location.href='/'">返回</button>
+        <button type="submit" class="primary">保存</button>
+      </div>
+    </form>
+  </div>
+  <div id="msg" class="msg"></div>
+
+  <script>
+    const form = document.getElementById("edit-form");
+    const msgEl = document.getElementById("msg");
+
+    function setMsg(text, ok = false) {
+      msgEl.textContent = text;
+      msgEl.className = ok ? "msg ok" : "msg";
+    }
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(form).entries());
+      const rsp = await fetch("/api/phrases/{{ phrase.id }}", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await rsp.json();
+      if (!rsp.ok) {
+        setMsg(data.err || "保存失败");
+        return;
+      }
+      setMsg(`已保存 #${data.id}`, true);
+      setTimeout(() => { location.href = "/"; }, 600);
+    });
+  </script>
+{% endblock %}

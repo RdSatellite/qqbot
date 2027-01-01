@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Phrase 管理{% endblock %}
+{% block nav_index %}active{% endblock %}
+
+{% block content %}
+  <div class="search-bar">
+    <input id="search" type="search" placeholder="按语义检索 Phrase（留空列出全部）">
+    <button id="search-btn" class="primary">检索</button>
+  </div>
+  <div id="msg" class="msg"></div>
+
+  <h2>Phrase 列表</h2>
+  <div id="list"></div>
+
+  <script>
+    const listEl = document.getElementById("list");
+    const msgEl = document.getElementById("msg");
+    const searchEl = document.getElementById("search");
+
+    function setMsg(text, ok = false) {
+      msgEl.textContent = text;
+      msgEl.className = ok ? "msg ok" : "msg";
+    }
+
+    function el(tag, props = {}, children = []) {
+      const node = document.createElement(tag);
+      Object.assign(node, props);
+      for (const child of children) node.append(child);
+      return node;
+    }
+
+    function renderCard(item) {
+      const grid = el("div", { className: "field-grid" });
+      const pairs = [
+        ["pattern", item.pattern, "句式组成"],
+        ["answer_to", item.answer_to, "对什么样的东西作出回应"],
+        ["demand", item.demand, "表达了什么样的观点"],
+        ["emotion", item.emotion, "在什么样的情绪下作出的表达"],
+      ];
+      for (const [key, value, tip] of pairs) {
+        const label = el("div", { className: "field-label hint", textContent: key });
+        label.dataset.tip = tip;
+        grid.append(el("div", { className: "field" }, [
+          label,
+          el("div", { className: "field-value", textContent: value }),
+        ]));
+      }
+
+      const meta = [el("span", { textContent: `#${item.id}` })];
+      if (item.score !== undefined) {
+        meta.push(el("span", { className: "badge", textContent: `相似度 ${item.score.toFixed(3)}` }));
+      }
+
+      const editBtn = el("button", {
+        textContent: "编辑",
+        type: "button",
+      });
+      editBtn.addEventListener("click", () => {
+        location.href = `/edit/${item.id}`;
+      });
+
+      const delBtn = el("button", {
+        textContent: "删除",
+        className: "danger",
+        type: "button",
+      });
+      delBtn.addEventListener("click", async () => {
+        if (!confirm(`确认删除 #${item.id}？`)) return;
+        const rsp = await fetch(`/api/phrases/${item.id}`, { method: "DELETE" });
+        if (rsp.ok) {
+          setMsg(`已删除 #${item.id}`, true);
+          load();
+        } else {
+          setMsg("删除失败");
+        }
+      });
+
+      return el("div", { className: "card" }, [
+        el("div", { className: "card-head" }, [
+          el("div", {}, [
+            el("div", { className: "original", textContent: item.original }),
+            el("div", { className: "meta" }, meta),
+          ]),
+          el("div", { className: "row" }, [editBtn, delBtn]),
+        ]),
+        grid,
+      ]);
+    }
+
+    async function load() {
+      const query = searchEl.value.trim();
+      const url = query
+        ? `/api/phrases?q=${encodeURIComponent(query)}`
+        : "/api/phrases";
+      const rsp = await fetch(url);
+      const data = await rsp.json();
+      listEl.replaceChildren();
+      if (!data.phrases.length) {
+        listEl.append(el("div", {
+          className: "empty",
+          textContent: query ? "没有匹配的 Phrase" : "暂无 Phrase，去「标注」页添加一条吧",
+        }));
+        return;
+      }
+      for (const item of data.phrases) listEl.append(renderCard(item));
+    }
+
+    document.getElementById("search-btn").addEventListener("click", load);
+    searchEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); load(); }
+    });
+
+    load();
+  </script>
+{% endblock %}

@@ -2,11 +2,15 @@
 
 import os
 
+import httpx
 from sgllm.agent import Agent
 from sgllm.agent.memory import AgentMemory
 from sgllm.llm.provider.deepseek import DeepSeek
 
+from bot.agent.base import ChatAgent
+from bot.agent.c2c import C2CAgent
 from bot.chat import ChatInfo, get_chat_hooks
+from bot.polisher.base import Polisher
 
 from .agent import (
     DEFAULT_PERSONA,
@@ -18,9 +22,13 @@ from .agent import (
 
 async def create_director_agent(
     chat_info: ChatInfo,
+    *,
+    client: httpx.AsyncClient,
+    url: str,
+    polishers: list[Polisher],
     persona: str = DEFAULT_PERSONA,
-) -> Agent:
-    """创建 DirectorAgent：以 persona + scene 组装 system prompt，并绑定会话 hooks"""
+) -> ChatAgent:
+    """创建 Director Agent"""
 
     api_key = os.getenv("DEEPSEEK_API_KEY", "").strip()
     if not api_key:
@@ -36,4 +44,10 @@ async def create_director_agent(
         DeepSeek(api_key=api_key),
     )
     agent.hook_manager.register(*get_chat_hooks(chat_info))
-    return agent
+    return C2CAgent(
+        agent,
+        chat_id=chat_info.chat_id,
+        client=client,
+        url=url,
+        polishers=polishers,
+    )

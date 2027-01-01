@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Phrase 标注{% endblock %}
+{% block nav_annotate %}active{% endblock %}
+
+{% block content %}
+  <div class="card">
+    <form id="add-form">
+      <label><span class="hint" data-tip="原句" tabindex="0">original</span>
+        <textarea name="original" rows="2" required></textarea>
+      </label>
+      <div class="row row-end">
+        <button type="button" id="parse-btn" class="primary">解析</button>
+      </div>
+      <div class="form-grid">
+        <label><span class="hint" data-tip="句式组成" tabindex="0">pattern</span>
+          <textarea name="pattern" rows="2" required></textarea>
+        </label>
+        <label><span class="hint" data-tip="对什么样的东西作出回应" tabindex="0">answer_to</span>
+          <textarea name="answer_to" rows="2" required></textarea>
+        </label>
+        <label><span class="hint" data-tip="表达了什么样的观点" tabindex="0">demand</span>
+          <textarea name="demand" rows="2" required></textarea>
+        </label>
+        <label><span class="hint" data-tip="在什么样的情绪下作出的表达" tabindex="0">emotion</span>
+          <textarea name="emotion" rows="2" required></textarea>
+        </label>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="primary">保存</button>
+        <button type="reset">清空</button>
+      </div>
+    </form>
+  </div>
+  <div id="msg" class="msg"></div>
+
+  <h2>本次新增</h2>
+  <div id="recent"></div>
+
+  <script>
+    const form = document.getElementById("add-form");
+    const msgEl = document.getElementById("msg");
+    const recentEl = document.getElementById("recent");
+
+    function setMsg(text, ok = false) {
+      msgEl.textContent = text;
+      msgEl.className = ok ? "msg ok" : "msg";
+    }
+
+    function el(tag, props = {}, children = []) {
+      const node = document.createElement(tag);
+      Object.assign(node, props);
+      for (const child of children) node.append(child);
+      return node;
+    }
+
+    function renderRecent(item) {
+      const grid = el("div", { className: "field-grid" });
+      const pairs = [
+        ["pattern", item.pattern, "句式组成"],
+        ["answer_to", item.answer_to, "对什么样的东西作出回应"],
+        ["demand", item.demand, "表达了什么样的观点"],
+        ["emotion", item.emotion, "在什么样的情绪下作出的表达"],
+      ];
+      for (const [key, value, tip] of pairs) {
+        const label = el("div", { className: "field-label hint", textContent: key });
+        label.dataset.tip = tip;
+        grid.append(el("div", { className: "field" }, [
+          label,
+          el("div", { className: "field-value", textContent: value }),
+        ]));
+      }
+      return el("div", { className: "card" }, [
+        el("div", { className: "original", textContent: item.original }),
+        el("div", { className: "meta" }, [el("span", { textContent: `#${item.id}` })]),
+        grid,
+      ]);
+    }
+
+    document.getElementById("parse-btn").addEventListener("click", async () => {
+      const original = form.original.value.trim();
+      if (!original) {
+        setMsg("请先填写 original");
+        return;
+      }
+      const btn = document.getElementById("parse-btn");
+      btn.disabled = true;
+      setMsg("解析中…", true);
+      try {
+        const rsp = await fetch("/api/phrases/parse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ original }),
+        });
+        const data = await rsp.json();
+        if (!rsp.ok) {
+          setMsg(data.err || "解析失败");
+          return;
+        }
+        for (const key of ["pattern", "answer_to", "demand", "emotion"]) {
+          form[key].value = data[key];
+        }
+        setMsg("已解析，可修改后保存", true);
+      } catch (e) {
+        setMsg("解析失败");
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(form).entries());
+      const rsp = await fetch("/api/phrases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await rsp.json();
+      if (!rsp.ok) {
+        setMsg(data.err || "保存失败");
+        return;
+      }
+      setMsg(`已保存 #${data.id}`, true);
+      recentEl.prepend(renderRecent({ id: data.id, ...body }));
+      form.reset();
+    });
+  </script>
+{% endblock %}
